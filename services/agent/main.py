@@ -46,6 +46,11 @@ app = FastAPI()
 http = httpx.AsyncClient(timeout=180)
 
 
+def question_tag(question: str) -> str:
+    """プリセットの質問ならその ID（q1 など）、自由入力なら custom。Cost Management のタグに使う。"""
+    return next((q["id"] for q in QUESTIONS if q["text"] == question), "custom")
+
+
 def to_openai_tools(mcp_tools):
     return [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                               "parameters": t.inputSchema or {"type": "object", "properties": {}}}} for t in mcp_tools]
@@ -77,7 +82,9 @@ async def run(mode: str, question: str):
                     status = "budget_exceeded"
                     answer = f"トークンの上限（{TOKEN_BUDGET:,}）を超えたため中断しました。"
                     break
-                r = await http.post(LLM_URL, headers={"Content-Type": "application/json", **LLM_HEADERS},
+                # ai-cost- で始まるヘッダーは、AI Gateway 2.3 以降で、Konnect の Cost Management のタグ（mode、question）になる
+                r = await http.post(LLM_URL, headers={"Content-Type": "application/json", **LLM_HEADERS,
+                                                      "ai-cost-mode": mode, "ai-cost-question": question_tag(question)},
                                     json={"model": LLM_MODEL, "messages": messages, "tools": tools, "temperature": 0, "max_tokens": MAX_OUTPUT_TOKENS})
                 if r.status_code != 200:
                     status, answer = "llm_error", f"LLM が {r.status_code} を返しました: {r.text[:300]}"

@@ -26,7 +26,10 @@ ask() { # mode qid → final イベント(JSON)
 if [[ "${1:-}" == "compare" ]]; then
   QID="${2:-q1}"
   echo "== 質問 $QID: $(curl -s "$EDGE/api/questions" | jq -r --arg id "$QID" '.[] | select(.id==$id) | .title')"
-  ask standard "$QID" > /tmp/cm-standard.json & ask codemode "$QID" > /tmp/cm-codemode.json & wait
+  # 引数なしの wait は、上で張った port-forward の終了も待ってしまうため、ask の PID だけを待つ
+  ask standard "$QID" > /tmp/cm-standard.json & P1=$!
+  ask codemode "$QID" > /tmp/cm-codemode.json & P2=$!
+  wait "$P1" "$P2"
   printf '\n%-10s %-9s %12s %12s %12s %6s %6s %14s %7s\n' mode status prompt completion total llm tools tool_chars sec
   for m in standard codemode; do
     jq -r --arg m "$m" '[$m, .status, .usage.prompt, .usage.completion, .usage.total, .llm_calls, .tool_calls, .tool_result_chars, .seconds] | @tsv' /tmp/cm-$m.json |

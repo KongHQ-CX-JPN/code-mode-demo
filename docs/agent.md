@@ -116,6 +116,10 @@ tool の呼び出しが失敗しても、ループは止まらない。エラー
 | `POST /api/ask` | 上のループを実行し、イベントを NDJSON で流す |
 | `GET /healthz` | 死活確認 |
 
+## Cost Management 用のヘッダー
+
+LLM を呼ぶたびに、`ai-cost-mode`（`standard` か `codemode`）と `ai-cost-question`（プリセットなら `q1` から `q3`、自由入力なら `custom`）を付ける（[main.py](../services/agent/main.py) の `question_tag`）。AI Gateway 2.3 以降は、`ai-cost-` で始まるヘッダーを、Konnect の Cost Management のタグとして記録する。タグの使い方は、[README](../README.md) の「Konnect でコストを比較する」にある。
+
 ## 設定
 
 URL と上限は、環境変数で変えられる。`up.sh` が作る ConfigMap `demo-endpoints` が、`LLM_URL`、`LLM_MODEL`、`MCP_STANDARD_URL`、`MCP_CODEMODE_URL` を渡す。API キーは、Agent は持たない。AI Gateway が付ける。

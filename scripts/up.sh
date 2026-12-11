@@ -24,6 +24,9 @@ LLM_AUTH_HEADER="${LLM_AUTH_HEADER:-apikey}"
 # クライアントが body の model に送る名前。AIGatewayModel の名前に / は使えないので、LLM_MODEL の最後の部分を使う
 # （例: bedrock/claude-sonnet-5-5 → claude-sonnet-5-5）。上流に渡る名前は LLM_MODEL のまま。
 LLM_ALIAS="${LLM_ALIAS:-${LLM_MODEL##*/}}"
+# Konnect の Cost Management に渡す単価（100 万トークンあたりの米ドル）。価格カタログに無いモデルは 0 円になるため、明示する
+LLM_INPUT_COST="${LLM_INPUT_COST:-2}"
+LLM_OUTPUT_COST="${LLM_OUTPUT_COST:-10}"
 export LLM_URL LLM_MODEL LLM_ALIAS LLM_AUTH_HEADER
 
 echo "== Step 1: Minikube と Kong Operator"
@@ -84,7 +87,7 @@ echo "== Step 4: AI Gateway の定義（LLM と標準 MCP）"
 kubectl -n default create secret generic llm-api-key --from-literal=token="$LLM_API_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n default label secret llm-api-key konghq.com/secret=true --overwrite >/dev/null
 mkdir -p k8s/.generated
-envsubst '${LLM_URL} ${LLM_MODEL} ${LLM_ALIAS} ${LLM_AUTH_HEADER}' < k8s/30-ai-gateway-llm.yaml.tmpl > k8s/.generated/30-ai-gateway-llm.yaml
+envsubst '${LLM_URL} ${LLM_MODEL} ${LLM_ALIAS} ${LLM_AUTH_HEADER} ${LLM_INPUT_COST} ${LLM_OUTPUT_COST}' < k8s/30-ai-gateway-llm.yaml.tmpl > k8s/.generated/30-ai-gateway-llm.yaml
 kubectl apply -f k8s/.generated/30-ai-gateway-llm.yaml -f k8s/31-ai-mcp-standard.yaml
 kubectl -n default wait --for=condition=Programmed --timeout=3m aigatewaymodelprovider/llm-provider aigatewaymodel/llm aigatewaymcpserver/mcp-standard
 

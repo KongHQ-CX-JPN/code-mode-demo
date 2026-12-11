@@ -60,3 +60,6 @@ spec:
           type: openai
           openai:
             upstreamURL: ${LLM_URL}
+            # 100 万トークンあたりの米ドル。Konnect の Cost Management が金額の計算に使う
+            inputCost: ${LLM_INPUT_COST}
+            outputCost: ${LLM_OUTPUT_COST}

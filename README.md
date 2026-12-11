@@ -94,6 +94,21 @@ CLI では `./test.sh compare q1` で比較できます（`q2`、`q3` も指定�
 
 構築スクリプトは Kubernetes のコンテキストを切り替え、Minikube 内の転送設定を変更します。また、既存の同名リソースを利用・更新する場合があります。[スクリプトの動き](docs/scripts.md) を確認してから実行してください。
 
+### Konnect でコストを比較する
+
+Agent は、LLM を呼ぶたびに、`ai-cost-mode`（`standard` か `codemode`）と `ai-cost-question`（`q1` から `q3`、自由入力は `custom`）のヘッダーを付けます。AI Gateway 2.3 以降は、`ai-cost-` で始まるヘッダーを、設定なしで Konnect の Cost Management のタグ（`mode`、`question`）として記録します。Konnect の **AI** の **Cost Management** で、Dashboard の「Where is it going?」を `mode` のタグでグループ化するか、Explorer の Add filter で `tags.mode` を指定すると、経路ごとの金額を並べて見られます。
+
+金額は、`AIGatewayModel` に設定した単価から計算されます。このデモのモデルは価格カタログにない可能性があるため、`.env` の `LLM_INPUT_COST` と `LLM_OUTPUT_COST`（100 万トークンあたりの米ドル、既定は 2 と 10）を、モデルの target に設定しています。Konnect の金額は、この単価による計算値であり、LLM の提供元の実際の請求額ではありません。
+
+q1 を両経路で 1 回ずつ流したときの、Konnect の API（`POST /v1/ai-cost-management/events/query`、`tags.mode` でグループ化）の結果は、次のとおりでした。画面の `usage` の合計と、一致しています。
+
+| `mode` | イベント数 | 入力 / 出力トークン | 金額（USD） |
+| --- | --- | --- | --- |
+| standard | 3 | 73,761 / 8,790 | 0.235 |
+| codemode | 6 | 16,363 / 1,134 | 0.044 |
+
+呼び出し元の識別（`subject`）は設定していないため、これらのイベントは Unattributed として扱われますが、タグでの集計には影響しません。同じ組織の他の AI Gateway の利用も、同じ画面に出るため、`tags.mode` のフィルターで絞ってください。イベントが画面に反映されるまでに、時間がかかることがあります。
+
 ### 片付け
 
 ```bash
