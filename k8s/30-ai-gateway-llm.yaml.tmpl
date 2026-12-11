@@ -1,0 +1,62 @@
+# AI Gateway の LLM の定義（テンプレート）。scripts/up.sh が .env の値を差し込み、k8s/.generated/ に出力して apply する。
+# API キーは Secret llm-api-key（up.sh が作る。ラベル konghq.com/secret=true が要る）から、secretRef で渡す。
+# Kong Gateway の KongPluginBinding と違い、AI Gateway の CRD は Secret の参照が効くため、キーは YAML にも載らない。
+apiVersion: aiconfiguration.konghq.com/v1alpha1
+kind: AIGatewayModelProvider
+metadata:
+  name: llm-provider
+  namespace: default
+spec:
+  aiGatewayRef:
+    type: namespacedRef
+    namespacedRef:
+      name: codemode-ai-cp
+  apiSpec:
+    type: openai
+    openai:
+      name: llm-provider
+      displayName: LLM（OpenAI 互換）
+      config:
+        auth:
+          headers:
+          - name: ${LLM_AUTH_HEADER}
+            value:
+              type: secretRef
+              secretRef:
+                name: llm-api-key
+                key: token
+---
+# クライアントが body の model に送る値は、この Model の名前（${LLM_ALIAS}）。名前に / は使えない。
+# 上流（LLM_URL）に渡るモデル名は、target の name（${LLM_MODEL}）である。
+apiVersion: aiconfiguration.konghq.com/v1alpha1
+kind: AIGatewayModel
+metadata:
+  name: llm
+  namespace: default
+spec:
+  aiGatewayRef:
+    type: namespacedRef
+    namespacedRef:
+      name: codemode-ai-cp
+  apiSpec:
+    type: model
+    model:
+      name: ${LLM_ALIAS}
+      displayName: LLM
+      enabled: Enabled
+      formats:
+      - type: openai
+      capabilities:
+      - generate
+      config:
+        route:
+          paths:
+          - /llm
+      targets:
+      - name: ${LLM_MODEL}
+        provider:
+          name: llm-provider
+        config:
+          type: openai
+          openai:
+            upstreamURL: ${LLM_URL}

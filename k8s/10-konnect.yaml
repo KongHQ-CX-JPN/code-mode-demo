@@ -1,0 +1,62 @@
+# Kong Operator で、Konnect の Control Plane を作り、Kubernetes 上にデータプレーン（Kong Gateway）を起動して接続する。
+# Konnect のトークンは Secret（konnect-api-token。scripts/up.sh が作る。ラベル konghq.com/credential=konnect が必要）から読む。
+apiVersion: konnect.konghq.com/v1alpha1
+kind: KonnectAPIAuthConfiguration
+metadata:
+  name: konnect-api-auth
+  namespace: default
+spec:
+  type: secretRef
+  secretRef:
+    name: konnect-api-token
+  serverURL: us.api.konghq.com
+---
+apiVersion: konnect.konghq.com/v1alpha2
+kind: KonnectGatewayControlPlane
+metadata:
+  name: codemode-cp
+  namespace: default
+spec:
+  createControlPlaneRequest:
+    name: codemode-demo
+    labels:
+      app: codemode-demo
+  konnect:
+    authRef:
+      name: konnect-api-auth
+---
+apiVersion: konnect.konghq.com/v1alpha2
+kind: KonnectExtension
+metadata:
+  name: codemode-konnect-config
+  namespace: default
+spec:
+  konnect:
+    controlPlane:
+      ref:
+        type: konnectNamespacedRef
+        konnectNamespacedRef:
+          name: codemode-cp
+---
+apiVersion: gateway-operator.konghq.com/v1beta1
+kind: DataPlane
+metadata:
+  name: dataplane
+  namespace: default
+spec:
+  extensions:
+    - kind: KonnectExtension
+      name: codemode-konnect-config
+      group: konnect.konghq.com
+  # Minikube には LoadBalancer の実装がなく EXTERNAL-IP が <pending> のままになり、Operator が Ready と見なさない。ClusterIP にする。
+  network:
+    services:
+      ingress:
+        type: ClusterIP
+  deployment:
+    replicas: 1
+    podTemplateSpec:
+      spec:
+        containers:
+          - name: proxy
+            image: kong/kong-gateway:3.16

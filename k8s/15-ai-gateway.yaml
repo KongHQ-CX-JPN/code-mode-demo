@@ -1,0 +1,42 @@
+# AI Gateway の Control Plane とデータプレーン。LLM（/llm）と標準の MCP（/mcp/standard）を受け持つ。
+# Context Mesh（Code Mode）の MCP サーバーは、AI Gateway の Control Plane には配備できない（Konnect の API が拒否する）ため、
+# 10-konnect.yaml の Kong Gateway の Control Plane に残している。
+apiVersion: konnect.konghq.com/v1alpha1
+kind: KonnectAIGateway
+metadata:
+  name: codemode-ai-cp
+  namespace: default
+spec:
+  apiSpec:
+    name: codemode-ai
+    displayName: Code Mode Demo AI Gateway
+    description: Code Mode デモの LLM と標準 MCP 用の AI Gateway
+  konnect:
+    authRef:
+      name: konnect-api-auth
+---
+apiVersion: aigateway.konghq.com/v1alpha1
+kind: AIGatewayDataPlane
+metadata:
+  name: codemode-ai-dp
+  namespace: default
+spec:
+  controlPlaneRef:
+    type: konnectNamespacedRef
+    konnectNamespacedRef:
+      name: codemode-ai-cp
+  certificateSecret:
+    provisioning: Automatic
+  # 既定の Service は TLS（8443）だけ。クラスター内の Agent が証明書を扱わずに済むよう、HTTP の 80 → 8000 も公開する。
+  # Minikube には LoadBalancer の実装が無いので、ClusterIP にする。
+  network:
+    services:
+      ingress:
+        type: ClusterIP
+        ports:
+        - name: http
+          port: 80
+          targetPort: 8000
+        - name: https
+          port: 8443
+          targetPort: 8443

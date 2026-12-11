@@ -1,0 +1,20 @@
+# 秘密情報・環境依存の設定（.env.example と .env-secret.example だけを入れる。.env と .env-secret は入れない）
+.env
+.env-secret
+certs/*
+!certs/.gitkeep
+out/
+docker-compose.generated.yaml
+*.key
+*.pem
+.DS_Store
+
+# Python / ツール
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+
+# 生成物（up.sh が .tmpl から作る）
+k8s/.generated/

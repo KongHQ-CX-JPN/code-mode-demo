@@ -1,0 +1,84 @@
+# デモのアプリ（namespace demo）。イメージは scripts/up.sh が、minikube の中でビルドする（外部レジストリ不要）。
+#   finance-api  金融の REST API（取引明細）。Kong の標準 MCP と、Context Mesh の Code Mode MCP の上流
+#   agent        LLM と MCP のループ。LLM も MCP も Kong 経由（API キーは持たない）。Kong の URL は ConfigMap demo-endpoints（up.sh が作る）
+#   edge         比較画面（nginx）。Mac からは kubectl port-forward で開く
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: finance-api, namespace: demo, labels: {app: finance-api}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: finance-api}}
+  template:
+    metadata: {labels: {app: finance-api}}
+    spec:
+      containers:
+        - name: finance-api
+          image: codemode-finance-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: TXN_COUNT, value: "600"}
+            - {name: PUBLIC_API_URL, value: "http://finance-api.demo.svc.cluster.local"}
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 5}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: finance-api, namespace: demo, labels: {app: finance-api}}
+spec:
+  selector: {app: finance-api}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: agent, namespace: demo, labels: {app: agent}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: agent}}
+  template:
+    metadata: {labels: {app: agent}}
+    spec:
+      containers:
+        - name: agent
+          image: codemode-agent:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8080}]
+          envFrom:
+            - configMapRef: {name: demo-endpoints}
+          env:
+            - {name: FINANCE_API_URL, value: "http://finance-api.demo.svc.cluster.local"}
+            - {name: TOKEN_BUDGET, value: "1500000"}
+            - {name: MAX_OUTPUT_TOKENS, value: "8192"}
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 5}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: "1", memory: 512Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: agent, namespace: demo, labels: {app: agent}}
+spec:
+  selector: {app: agent}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: edge, namespace: demo, labels: {app: edge}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: edge}}
+  template:
+    metadata: {labels: {app: edge}}
+    spec:
+      containers:
+        - name: edge
+          image: codemode-edge:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /, port: 8080}, periodSeconds: 5}
+          resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: edge, namespace: demo, labels: {app: edge}}
+spec:
+  selector: {app: edge}
+  ports: [{name: http, port: 80, targetPort: 8080}]

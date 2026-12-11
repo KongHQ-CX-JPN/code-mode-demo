@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Kong Context Mesh の Code Mode で、AI Agent の LLM 利用トークン数を実測で比較するデモ（金融）" />
+    <title>Code Mode Lab — Finance</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">K</span>
+          <div>
+            <p class="eyebrow">KONG AI GATEWAY · CONTEXT MESH</p>
+            <h1>Code Mode Lab — Finance</h1>
+          </div>
+        </div>
+        <div class="who"><div class="session-badge"><span class="pulse" aria-hidden="true"></span><span>LOCAL DEMO</span></div></div>
+      </header>
+
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <p class="eyebrow">TOKEN COMPARISON</p>
+          <h2 id="hero-title">MCP Code Mode Demo</h2>
+          <p class="lede">
+            取引明細をAPIから取って集計する質問を、標準のMCPとCode Modeで実行します。
+            標準では取引の生データがLLMのコンテキストに入り、Code Modeではサンドボックスで集計した結果だけが戻ります。
+            画面の数字は、LLMの応答に載るusage（実測のトークン数）の合計です。
+          </p>
+        </div>
+        <ol class="flow" aria-label="リクエスト経路">
+          <li><span>01</span>Agent（質問を受けて LLM と tool を回す）</li>
+          <li><span>02</span>Kong AI Gateway（LLM・MCP の入口）</li>
+          <li><span>03</span>標準 MCP / Code Mode MCP</li>
+          <li><span>04</span>Retail Banking Ledger API</li>
+        </ol>
+      </section>
+
+      <section id="workspace" class="workspace" aria-label="Agentへの問い合わせ">
+        <div class="chat-heading">
+          <div>
+            <p class="eyebrow">LIVE REQUEST</p>
+            <h2>Ask Finance Agent</h2>
+          </div>
+          <div class="toolbar">
+            <button id="route-button" class="chip-button" type="button" title="どの経路で実行するか。両方を選ぶと、同じ質問を同時に送り、トークン数を並べる">経路: 両方</button>
+            <button id="clear-button" class="chip-button" type="button">会話をクリア</button>
+          </div>
+        </div>
+
+        <div id="messages" class="messages tall" aria-live="polite">
+          <article class="message assistant-message">
+            <div class="avatar" aria-hidden="true">AI</div>
+            <div>
+              <p class="message-label">Finance Agent</p>
+              <p>取引明細・顧客・支店・商品の金融 API について質問できます。同じ質問を「標準 MCP」と「Code Mode」の 2 つの経路で同時に実行し、LLM が使ったトークン数（実測）を並べます。</p>
+            </div>
+          </article>
+        </div>
+
+        <div id="presets" class="suggestions" aria-label="入力例"></div>
+
+        <form id="q-form" class="composer">
+          <label for="question" class="sr-only">Finance Agent への質問</label>
+          <textarea id="question" rows="3" placeholder="質問を入力、または上のボタンから選択…" required></textarea>
+          <div class="composer-footer">
+            <p>LLM の呼び出しも MCP も Kong 経由。結果は実行ごとに多少ぶれます。</p>
+            <button id="run" type="submit">送信 <span aria-hidden="true">↗</span></button>
+          </div>
+        </form>
+
+        <div class="explain">
+          <b>数字の見方。</b> 「合計トークン」は、LLM を呼ぶたびに返る <code>usage.prompt_tokens + completion_tokens</code> を、1 質問の間ずっと足したものである。
+          LLM は呼び出しのたびに、それまでの会話（tool の結果を含む）を全部読み直すため、標準 MCP で tool が大きな結果を返すと、その分が以降の呼び出しにも繰り返し乗る。
+          「tool が返した量」は、LLM に戻った tool 結果の文字数である。Code Mode は、API から取った取引の生データが、この数字に含まれない。
+        </div>
+      </section>
+
+      <template id="run-tpl">
+        <div class="run">
+          <div class="summary" hidden>
+            <h3>LLM が消費したトークン（合計）</h3>
+            <div class="bars">
+              <div class="bar-row" data-row="standard"><span>標準 MCP</span><div class="bar-track"><i class="bar-fill bar-standard"></i></div><span class="bar-num">-</span></div>
+              <div class="bar-row" data-row="codemode"><span>Code Mode</span><div class="bar-track"><i class="bar-fill bar-codemode"></i></div><span class="bar-num">-</span></div>
+            </div>
+            <p class="reduction"></p>
+            <p class="verdict"></p>
+          </div>
+          <div class="compare">
+            <section class="col" data-mode="standard">
+              <h3>標準 MCP <small>Kong が REST を MCP に変換</small></h3>
+              <p class="path">/mcp/standard · tool 4 個を直接呼ぶ</p>
+              <span class="status-pill" data-role="status">待機中</span>
+              <div class="counters">
+                <div class="counter hot"><span>合計トークン</span><b data-role="total">0</b></div>
+                <div class="counter"><span>入力 / 出力</span><b data-role="split">0 / 0</b></div>
+                <div class="counter"><span>LLM 呼び出し</span><b data-role="calls">0</b></div>
+                <div class="counter"><span>tool が返した量</span><b data-role="chars">0</b></div>
+              </div>
+              <ol class="timeline" data-role="timeline"></ol>
+              <div class="answer" data-role="answer">-</div>
+              <div class="check" data-role="check"></div>
+            </section>
+            <section class="col" data-mode="codemode">
+              <h3>Code Mode <small>LLM が書いた Python をサンドボックスで実行</small></h3>
+              <p class="path">/mcp/finance-ledger · search / get_schema / execute</p>
+              <span class="status-pill" data-role="status">待機中</span>
+              <div class="counters">
+                <div class="counter hot"><span>合計トークン</span><b data-role="total">0</b></div>
+                <div class="counter"><span>入力 / 出力</span><b data-role="split">0 / 0</b></div>
+                <div class="counter"><span>LLM 呼び出し</span><b data-role="calls">0</b></div>
+                <div class="counter"><span>tool が返した量</span><b data-role="chars">0</b></div>
+              </div>
+              <ol class="timeline" data-role="timeline"></ol>
+              <div class="answer" data-role="answer">-</div>
+              <div class="check" data-role="check"></div>
+            </section>
+          </div>
+        </div>
+      </template>
+
+      <footer><span>LOCAL DEMO</span><span>KONG AI GATEWAY · CODE MODE</span></footer>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

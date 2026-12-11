@@ -1,0 +1,176 @@
+# 標準の MCP。AI Gateway の MCP サーバー（conversion-listener）が、finance-api の REST を MCP の tool に変換して /mcp/standard で公開する。
+# LLM は tool を 1 つずつ呼び、API が返す生データがそのまま LLM のコンテキストに入る（Code Mode との比較の基準）。
+# 以前は Kong Gateway の ai-mcp-proxy プラグインで作っていた。AI Gateway の MCP サーバーは Code Mode に対応しない（比較の基準として使う）。
+apiVersion: aiconfiguration.konghq.com/v1alpha1
+kind: AIGatewayMCPServer
+metadata:
+  name: mcp-standard
+  namespace: default
+spec:
+  aiGatewayRef:
+    type: namespacedRef
+    namespacedRef:
+      name: codemode-ai-cp
+  apiSpec:
+    type: conversion-listener
+    conversion-listener:
+      name: mcp-standard
+      displayName: 標準 MCP（finance-api を tool に変換）
+      config:
+        url: http://finance-api.demo.svc.cluster.local
+        route:
+          paths:
+          - /mcp/standard
+        server:
+          timeout: 30000
+      tools:
+      - name: list_branches
+        description: 支店 ID・名称・地域を返す。
+        method: GET
+        scheme: http
+        host: finance-api.demo.svc.cluster.local
+        path: /branches
+        parameters:
+        - name: limit
+          in: query
+          required: Disabled
+          description: 1 ページの件数（既定 50、最大 100）
+          schema: &id001
+            type: integer
+        - name: offset
+          in: query
+          required: Disabled
+          description: 取得開始位置（既定 0）
+          schema: &id002
+            type: integer
+        annotations:
+          title: 支店の一覧
+          readOnlyHint: Enabled
+          destructiveHint: Disabled
+          idempotentHint: Enabled
+      - name: list_products
+        description: 商品 ID・名称・カテゴリ（株式、投資信託、債券、外貨預金、保険）・手数料率を返す。
+        method: GET
+        scheme: http
+        host: finance-api.demo.svc.cluster.local
+        path: /products
+        parameters:
+        - name: limit
+          in: query
+          required: Disabled
+          description: 1 ページの件数（既定 50、最大 100）
+          schema: *id001
+        - name: offset
+          in: query
+          required: Disabled
+          description: 取得開始位置（既定 0）
+          schema: *id002
+        annotations:
+          title: 商品の一覧
+          readOnlyHint: Enabled
+          destructiveHint: Disabled
+          idempotentHint: Enabled
+      - name: list_customers
+        description: 顧客 ID・氏名・セグメント・取引支店を返す。
+        method: GET
+        scheme: http
+        host: finance-api.demo.svc.cluster.local
+        path: /customers
+        parameters:
+        - name: branch_id
+          in: query
+          required: Disabled
+          description: 支店 ID で絞る（例 BR01）
+          schema:
+            type: string
+        - name: segment
+          in: query
+          required: Disabled
+          description: セグメントで絞る（マス / アフルエント / プライベート）
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: Disabled
+          description: 1 ページの件数（既定 50、最大 100）
+          schema: *id001
+        - name: offset
+          in: query
+          required: Disabled
+          description: 取得開始位置（既定 0）
+          schema: *id002
+        annotations:
+          title: 顧客の一覧
+          readOnlyHint: Enabled
+          destructiveHint: Disabled
+          idempotentHint: Enabled
+      - name: list_transactions
+        description: 取引 ID・日時・顧客・支店・商品・種別（buy / sell / deposit / withdraw）・金額（円）・手数料（円）・チャネルを時刻順に返す。対象期間は 2026-10-01 から 2026-12-07。
+        method: GET
+        scheme: http
+        host: finance-api.demo.svc.cluster.local
+        path: /transactions
+        parameters:
+        - name: customer_id
+          in: query
+          required: Disabled
+          description: 顧客 ID
+          schema:
+            type: string
+        - name: branch_id
+          in: query
+          required: Disabled
+          description: 支店 ID
+          schema:
+            type: string
+        - name: product_id
+          in: query
+          required: Disabled
+          description: 商品 ID
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: Disabled
+          description: 種別（buy / sell / deposit / withdraw）
+          schema:
+            type: string
+        - name: channel
+          in: query
+          required: Disabled
+          description: チャネル（branch / online / mobile / atm）
+          schema:
+            type: string
+        - name: date_from
+          in: query
+          required: Disabled
+          description: 開始日 YYYY-MM-DD
+          schema:
+            type: string
+        - name: date_to
+          in: query
+          required: Disabled
+          description: 終了日 YYYY-MM-DD
+          schema:
+            type: string
+        - name: min_amount
+          in: query
+          required: Disabled
+          description: 金額（円）の下限
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: Disabled
+          description: 1 ページの件数（既定 50、最大 100）
+          schema: *id001
+        - name: offset
+          in: query
+          required: Disabled
+          description: 取得開始位置（既定 0）
+          schema: *id002
+        annotations:
+          title: 取引明細の一覧
+          readOnlyHint: Enabled
+          destructiveHint: Disabled
+          idempotentHint: Enabled
